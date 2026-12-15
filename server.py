@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
-"""Startpage server: serves startpage.html plus the live stats and music controls it shows.
+"""Tyke helper: serves the start page (page/) plus the live stats and music controls it shows.
 
-Runs the same way everywhere:
-  Windows (double-click startpage.pyw or this file): tray icon, now-playing + media
-      controls, stats. Open http://localhost:8787
+The start page also works on its own as a browser add-on (the same page/ folder); this helper
+is what adds PC stats and music to it. Runs the same way everywhere:
+  Windows (TykeStartpage.exe, or double-click startpage.pyw / this file): tray icon,
+      now-playing + media controls, stats. Opens http://localhost:8787
   Docker / NAS: stats only (a container can't see a desktop's media session).
 
 Endpoints (one port, default 8787):
@@ -12,21 +13,27 @@ Endpoints (one port, default 8787):
   /media       now playing: title, artist, album art (Windows)
   /media/<cmd> POST prev | play_pause | next
   /spectrum    live audio bands for the music visualizer (Windows: loopback capture of
-               whatever your speakers are playing; installs numpy + PyAudioWPatch on first use)
+               whatever your speakers are playing; installs PyAudioWPatch on first use)
+  /settings    GET / POST the page's settings (links, colours...), so the add-on, every browser
+               and every address of the page share one copy. Saved to settings.json.
 
 Settings come from environment variables or an optional config.json next to this file:
   host         address to listen on (default 127.0.0.1; the Docker image sets 0.0.0.0)
   port         default 8787
   open_url     address the tray menu opens instead of http://localhost:<port> (e.g. http://tyke.start)
+  settings_file  where to keep the shared settings (default settings.json next to this file)
   cors_origin  a page address allowed to use this server from another host, e.g.
                "http://192.168.1.50:8787" (needed when the page is on a NAS but the
                music helper runs on your desktop; set host to 0.0.0.0 there too)
-Problems are written to stats_server.log next to this file.
+Problems are written to stats_server.log next to this file (or next to the .exe).
+Pass --background to start without opening the page (used by "Start with Windows").
+
+Kept small on purpose: on Windows it needs no image, tray or maths libraries, music and audio
+only start when a page asks for them, and the work stops again when nobody is looking.
 """
-import asyncio
 import base64
+import gc
 import hashlib
-import io
 import json
 import os
 import shutil
@@ -39,9 +46,17 @@ import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse
 
-HERE = os.path.dirname(os.path.abspath(__file__))
-PAGE = os.path.join(HERE, "startpage.html")
+FROZEN = getattr(sys, "frozen", False)  # running as the PyInstaller-built TykeStartpage.exe
+# config.json and the log live next to the script / exe; the page files may be bundled inside the exe
+HERE = os.path.dirname(os.path.abspath(sys.executable if FROZEN else __file__))
+PAGE_DIR = os.path.join(getattr(sys, "_MEIPASS", HERE), "page")
+PAGE_FILES = {  # the only files served from page/ (not the add-on manifest)
+    "index.html": "text/html; charset=utf-8",
+    "startpage.js": "text/javascript; charset=utf-8",
+    "icon.png": "image/png",
+}
 WIN = sys.platform == "win32"
+BACKGROUND = "--background" in sys.argv[1:]
 NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)  # hides console flashes on Windows
 DETACHED = getattr(subprocess, "DETACHED_PROCESS", 0)
 
@@ -60,18 +75,19 @@ PORT = int(os.environ.get("PORT") or _cfg.get("port") or 8787)
 CORS_ORIGIN = (os.environ.get("CORS_ORIGIN") or _cfg.get("cors_origin") or "").rstrip("/")
 # address the tray menu opens (e.g. "http://tyke.start" once that name points at this machine); default localhost
 OPEN_URL = (os.environ.get("OPEN_URL") or _cfg.get("open_url") or "").rstrip("/")
+SETTINGS_FILE = os.environ.get("SETTINGS_FILE") or _cfg.get("settings_file") or os.path.join(HERE, "settings.json")
 
 
 def _relaunch_hidden():
     """If running under python.exe on Windows, restart under pythonw.exe and exit."""
-    if not WIN:
+    if not WIN or FROZEN:
         return
     exe = sys.executable
     if not exe.lower().endswith("python.exe"):
         return
     pyw = exe[:-len("python.exe")] + "pythonw.exe"
     if os.path.exists(pyw):
-        subprocess.Popen([pyw, os.path.abspath(__file__)], creationflags=DETACHED | NO_WINDOW,
+        subprocess.Popen([pyw, os.path.abspath(__file__), *sys.argv[1:]], creationflags=DETACHED | NO_WINDOW,
                          close_fds=True)
         sys.exit(0)
 
@@ -85,7 +101,7 @@ ICON_B64 = "iVBORw0KGgoAAAANSUhEUgAAAIAAAACACAYAAADDPmHLAAAUkklEQVR42u1daWxdZ5l+
 def log_error():
     try:
         import traceback
-        with open(os.path.join(HERE, "stats_server.log"), "a") as f:
+        with open(os.path.join(HERE, "stats_server.log"), "a", encoding="utf-8") as f:
             f.write(time.strftime("%Y-%m-%d %H:%M:%S ") + traceback.format_exc() + "\n")
     except Exception:
         pass
@@ -96,8 +112,8 @@ def ensure(module, pip_name=None):
         return __import__(module)
     except ImportError:
         pass
-    if not (WIN or os.environ.get("AUTO_INSTALL")):
-        return None  # in Docker the packages come from requirements.txt
+    if FROZEN or not (WIN or os.environ.get("AUTO_INSTALL")):
+        return None  # the exe bundles its packages; in Docker they come from requirements.txt
     pkgs = pip_name if isinstance(pip_name, list) else [pip_name or module]
     try:
         subprocess.check_call(
@@ -109,26 +125,24 @@ def ensure(module, pip_name=None):
         return None
 
 
-psutil = ensure("psutil")
-PIL_Image = None
-pystray = None
-if WIN:
-    if ensure("PIL", "pillow"):
-        from PIL import Image as PIL_Image
-        pystray = ensure("pystray")
+# Windows reads CPU / RAM straight from the system (see _win_cpu_ram); elsewhere psutil does it.
+psutil = None if WIN else ensure("psutil")
+_last_ask = {"stats": 0.0, "any": time.time()}  # when the page last asked, so idle work can stop
 
 
 # ---------- stats ----------
 _stats = {"cpu": None, "ram": None, "gpu": None}
+_wake = threading.Event()
+_NVSMI = shutil.which("nvidia-smi")
 
 
 def gpu():
-    if not shutil.which("nvidia-smi"):
+    if not _NVSMI:
         return None
     try:
         q = "name,utilization.gpu,memory.used,memory.total,temperature.gpu"
         out = subprocess.check_output(
-            ["nvidia-smi", f"--query-gpu={q}", "--format=csv,noheader,nounits"],
+            [_NVSMI, f"--query-gpu={q}", "--format=csv,noheader,nounits"],
             text=True, timeout=2, creationflags=NO_WINDOW,
         ).splitlines()[0]
         name, util, mem_used, mem_total, temp = [x.strip() for x in out.split(",")]
@@ -143,17 +157,58 @@ def gpu():
         return None
 
 
+def _win_cpu_ram():
+    """CPU % over one second and RAM %, straight from Windows (no psutil needed)."""
+    import ctypes
+    from ctypes import wintypes as W
+    k32 = ctypes.windll.kernel32
+
+    class MEMSTAT(ctypes.Structure):
+        _fields_ = [("dwLength", W.DWORD), ("dwMemoryLoad", W.DWORD)] + [
+            (n, ctypes.c_ulonglong) for n in ("total", "avail", "tpf", "apf", "tv", "av", "aev")]
+
+    def times():
+        i, k, u = W.FILETIME(), W.FILETIME(), W.FILETIME()
+        k32.GetSystemTimes(ctypes.byref(i), ctypes.byref(k), ctypes.byref(u))
+        return [(t.dwHighDateTime << 32) | t.dwLowDateTime for t in (i, k, u)]
+
+    def sample():
+        i1, k1, u1 = times()
+        time.sleep(1)
+        i2, k2, u2 = times()
+        busy = (k2 - k1) + (u2 - u1)  # kernel time includes idle time
+        cpu = 100.0 * (busy - (i2 - i1)) / busy if busy else 0.0
+        m = MEMSTAT()
+        m.dwLength = ctypes.sizeof(m)
+        k32.GlobalMemoryStatusEx(ctypes.byref(m))
+        return round(cpu, 1), round(100.0 * (m.total - m.avail) / m.total, 1)
+    return sample
+
+
 def sampler():
-    """Refresh the numbers every ~2s so requests never block and many tabs share one sample."""
+    """Refresh the numbers about every 2s while a page (or the tray tooltip) is looking, so
+    requests never block and many tabs share one sample. Sleeps when nobody is looking."""
+    cpu_ram = _win_cpu_ram() if WIN else None
     while True:
+        if time.time() - _last_ask["stats"] > 20:
+            _wake.clear()
+            _wake.wait()  # until the next /stats request
         try:
-            if psutil:
+            if cpu_ram:
+                _stats["cpu"], _stats["ram"] = cpu_ram()
+            elif psutil:
                 _stats["cpu"] = psutil.cpu_percent(interval=1)
                 _stats["ram"] = psutil.virtual_memory().percent
             _stats["gpu"] = gpu()
         except Exception:
             pass
         time.sleep(1)
+
+
+def stats_info():
+    _last_ask["stats"] = time.time()
+    _wake.set()
+    return _stats
 
 
 # ---------- media (Windows "now playing" + controls) ----------
@@ -169,10 +224,20 @@ _loop = None
 _art = {"key": None, "data": None, "id": None}
 
 
+_media_started = threading.Lock()
+
+
+def _start_media():
+    """Load the Windows media API the first time something asks for it."""
+    if WIN and _media_started.acquire(blocking=False):
+        threading.Thread(target=_media_thread, daemon=True).start()
+
+
 def _media_thread():
     """Own thread + event loop for the async Windows media API."""
     global _loop
     try:
+        import asyncio
         ensure("winrt.windows.media.control", WINRT_PKGS)
         from winrt.windows.media.control import (
             GlobalSystemMediaTransportControlsSessionManager as Manager,
@@ -181,7 +246,7 @@ def _media_thread():
     except Exception:
         log_error()
         return
-    _W["Manager"], _W["DataReader"] = Manager, DataReader
+    _W["Manager"], _W["DataReader"], _W["asyncio"] = Manager, DataReader, asyncio
     loop = asyncio.new_event_loop()
     asyncio.set_event_loop(loop)
     _loop = loop
@@ -253,7 +318,7 @@ async def _control(cmd):
 
 
 def _run_media(coro):
-    return asyncio.run_coroutine_threadsafe(coro, _loop).result(timeout=4)
+    return _W["asyncio"].run_coroutine_threadsafe(coro, _loop).result(timeout=4)
 
 
 def _media_key(cmd):
@@ -267,6 +332,7 @@ def _media_key(cmd):
 def media_info():
     if not WIN:
         return {"supported": False, "active": False}
+    _start_media()
     if _loop is None:
         return {"supported": False, "active": False, "starting": True}
     try:
@@ -278,6 +344,7 @@ def media_info():
 def media_command(cmd):
     if cmd not in ("prev", "play_pause", "next"):
         return False
+    _start_media()
     if _loop is not None:
         try:
             if _run_media(_control(cmd)):
@@ -291,16 +358,74 @@ def media_command(cmd):
 
 
 # ---------- audio spectrum (Windows) ----------
-# Feeds the visualizer on the music panel. Starts the first time the page asks for it.
+# Feeds the visualizer on the music panel. Starts the first time the page asks for it, does the
+# maths only when asked (in plain Python: a 512-point FFT is ~2 ms), and stops after 15 s unasked.
 NB = 28
-_aud = {"state": "off", "bands": [0.0] * NB, "t": 0.0}
+FFT_N = 512
+AUDIO_IDLE = 15
+_aud = {"state": "off", "bands": [0.0] * NB, "t": 0.0, "raw": None, "raw_t": 0.0, "done_t": 0.0, "asked": 0.0}
+
+
+def _fft_tables(n):
+    import cmath
+    import math
+    bits = n.bit_length() - 1
+    rev = [int(format(i, f"0{bits}b")[::-1], 2) for i in range(n)]
+    tw = [cmath.exp(-2j * math.pi * k / n) for k in range(n // 2)]
+    win = [0.5 - 0.5 * math.cos(2 * math.pi * i / (n - 1)) for i in range(n)]  # Hann
+    return rev, tw, win
+
+
+def _fft_mag(x, rev, tw):
+    """Magnitudes of the first n/2 bins of a radix-2 FFT of the real list x."""
+    n = len(x)
+    a = [complex(x[i]) for i in rev]
+    h = 1
+    while h < n:
+        step = n // (2 * h)
+        for start in range(0, n, 2 * h):
+            for k in range(h):
+                i, j = start + k, start + k + h
+                t = tw[k * step] * a[j]
+                a[j] = a[i] - t
+                a[i] = a[i] + t
+        h *= 2
+    return [abs(c) for c in a[: n // 2]]
+
+
+def _bands(raw, ch, rate, tabs):
+    import array
+    import math
+    rev, tw, win = tabs
+    s = array.array("h")
+    s.frombytes(raw)
+    mono = s[0::ch] if ch > 1 else s
+    need = FFT_N * 2
+    if len(mono) < need:
+        return None
+    mono = mono[-need:]
+    # halve the sample rate (average pairs): plenty for a 28-bar visualizer, and a smaller FFT
+    x = [(mono[2 * i] + mono[2 * i + 1]) * win[i] / 65536.0 for i in range(FFT_N)]
+    mag = _fft_mag(x, rev, tw)
+    df = rate / 2.0 / FFT_N
+    top = min(14000.0, rate / 4.0 * 0.92)
+    edges = [40.0 * (top / 40.0) ** (i / NB) for i in range(NB + 1)]
+    norm = FFT_N / 4.0
+    out = []
+    for i in range(NB):
+        lo = int(edges[i] / df)
+        hi = max(lo + 1, int(edges[i + 1] / df))
+        v = max(mag[lo:hi]) / norm if lo < len(mag) else 0.0
+        db = 20.0 * math.log10(v + 1e-6) + i * 0.7  # tilt up the highs a little
+        out.append(min(1.0, max(0.0, (db + 70.0) / 60.0)))
+    return out
 
 
 def _audio_thread():
+    p = stream = None
     try:
-        np = ensure("numpy")
         pa = ensure("pyaudiowpatch", "PyAudioWPatch")
-        if not (WIN and np and pa):
+        if not (WIN and pa):
             _aud["state"] = "fail"
             return
         p = pa.PyAudio()
@@ -312,60 +437,127 @@ def _audio_thread():
                     dev = lb
                     break
         rate, ch = int(dev["defaultSampleRate"]), int(dev["maxInputChannels"])
-        edges = np.geomspace(40, 14000, NB + 1)
+        tabs = _fft_tables(FFT_N)
 
         def on_audio(data, frames, tinfo, status):
-            try:
-                a = np.frombuffer(data, dtype=np.int16).astype(np.float32) / 32768.0
-                if ch > 1:
-                    a = a[: len(a) // ch * ch].reshape(-1, ch).mean(axis=1)
-                n = len(a)
-                if n < 256:
-                    return (None, pa.paContinue)
-                mag = np.abs(np.fft.rfft(a * np.hanning(n))) / (n / 4.0)
-                df = rate / float(n)
-                out = []
-                for i in range(NB):
-                    lo = int(edges[i] / df)
-                    hi = max(lo + 1, int(edges[i + 1] / df))
-                    v = float(mag[lo:hi].max()) if lo < len(mag) else 0.0
-                    db = 20.0 * np.log10(v + 1e-6) + i * 0.7  # tilt up the highs a little
-                    out.append(float(min(1.0, max(0.0, (db + 70.0) / 60.0))))
-                _aud["bands"], _aud["t"] = out, time.time()
-            except Exception:
-                pass
+            _aud["raw"], _aud["raw_t"] = data, time.time()  # just keep it; the maths waits for a request
             return (None, pa.paContinue)
 
         stream = p.open(format=pa.paInt16, channels=ch, rate=rate, input=True,
-                        frames_per_buffer=2048, input_device_index=dev["index"],
+                        frames_per_buffer=FFT_N * 2, input_device_index=dev["index"],
                         stream_callback=on_audio)
         stream.start_stream()
         _aud["state"] = "ok"
-        while stream.is_active():
+        _aud["calc"] = lambda raw: _bands(raw, ch, rate, tabs)
+        while stream.is_active() and time.time() - _aud["asked"] < AUDIO_IDLE:
             time.sleep(1)
-        _aud["state"] = "fail"
+        _aud["state"] = "off" if stream.is_active() else "fail"
     except Exception:
         _aud["state"] = "fail"
         log_error()
+    finally:
+        _aud["calc"], _aud["raw"] = None, None
+        for close in (stream and stream.close, p and p.terminate):
+            try:
+                close and close()
+            except Exception:
+                pass
+        trim_memory()
+
+
+_aud_lock = threading.Lock()
 
 
 def spectrum_info():
+    _aud["asked"] = time.time()
     if _aud["state"] == "off":
         _aud["state"] = "starting"
         threading.Thread(target=_audio_thread, daemon=True).start()
+    with _aud_lock:  # many tabs asking at once: work it out once per block of audio
+        calc, raw, rt = _aud.get("calc"), _aud["raw"], _aud["raw_t"]
+        if calc and raw and rt > _aud["done_t"]:
+            try:
+                b = calc(raw)
+                if b:
+                    _aud["bands"], _aud["t"] = b, rt
+            except Exception:
+                pass
+            _aud["done_t"] = rt
     # The loopback stream sends nothing while the PC is silent, so stale data means silence.
     live = time.time() - _aud["t"] < 0.3
     return {"ok": _aud["state"] == "ok", "starting": _aud["state"] == "starting",
             "bands": _aud["bands"] if live else [0.0] * NB}
 
 
+# ---------- memory ----------
+def trim_memory():
+    """Give memory that isn't being used back to Windows (it comes back if it's needed)."""
+    gc.collect()
+    if WIN:
+        try:
+            import ctypes
+            k32 = ctypes.windll.kernel32
+            k32.GetCurrentProcess.restype = ctypes.c_void_p
+            k32.SetProcessWorkingSetSize.argtypes = [ctypes.c_void_p, ctypes.c_size_t, ctypes.c_size_t]
+            k32.SetProcessWorkingSetSize(k32.GetCurrentProcess(), ctypes.c_size_t(-1), ctypes.c_size_t(-1))
+        except Exception:
+            pass
+
+
+def housekeeper():
+    """Trim once things have settled after start, and again whenever pages have gone quiet."""
+    time.sleep(15)
+    trim_memory()
+    trimmed = time.time()
+    while True:
+        time.sleep(30)
+        quiet = time.time() - _last_ask["any"] > 60
+        if quiet and _last_ask["any"] > trimmed:
+            trim_memory()
+            trimmed = time.time()
+
+
+# ---------- shared page settings ----------
+SETTINGS_MAX = 4 * 1024 * 1024  # uploaded link logos are stored inline, so allow a few MB
+_settings_lock = threading.Lock()
+
+
+def load_settings():
+    try:
+        with open(SETTINGS_FILE, encoding="utf-8") as f:
+            return json.load(f)
+    except FileNotFoundError:
+        return None
+    except Exception:
+        log_error()
+        return None
+
+
+def save_settings(data):
+    """Write to a temporary file first, so a crash never leaves a half-written settings.json."""
+    with _settings_lock:
+        os.makedirs(os.path.dirname(os.path.abspath(SETTINGS_FILE)), exist_ok=True)
+        tmp = SETTINGS_FILE + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(data, f, ensure_ascii=False)
+        os.replace(tmp, SETTINGS_FILE)
+
+
 # ---------- http ----------
+def _extension_origin(o):
+    """The start page add-on's new tab page (Firefox, Chrome, Edge, Brave...)."""
+    return o.startswith(("moz-extension://", "chrome-extension://", "extension://"))
+
+
 class Handler(BaseHTTPRequestHandler):
+    def _cors_ok(self, o):
+        return bool(o) and (o == CORS_ORIGIN or _extension_origin(o))
+
     def _origin_allowed(self):
-        """Browsers send Origin on cross-site requests. Accept our own page and cors_origin only,
-        so a random website can't poke the media buttons."""
+        """Browsers send Origin on cross-site requests. Accept our own page, the add-on and
+        cors_origin only, so a random website can't poke the media buttons."""
         o = (self.headers.get("Origin") or "").rstrip("/")
-        return not o or urlparse(o).netloc == self.headers.get("Host") or o == CORS_ORIGIN
+        return not o or urlparse(o).netloc == self.headers.get("Host") or self._cors_ok(o)
 
     def _send(self, body, ctype="application/json", code=200):
         self.send_response(code)
@@ -373,7 +565,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", "no-store")
         o = (self.headers.get("Origin") or "").rstrip("/")
-        if CORS_ORIGIN and o == CORS_ORIGIN:
+        if self._cors_ok(o):
             self.send_header("Access-Control-Allow-Origin", o)
             self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
             self.send_header("Vary", "Origin")
@@ -385,19 +577,23 @@ class Handler(BaseHTTPRequestHandler):
         self._send(b"")
 
     def do_GET(self):
+        _last_ask["any"] = time.time()
         path = urlparse(self.path).path.rstrip("/") or "/"
-        if path in ("/", "/index.html", "/startpage.html"):
+        name = "index.html" if path in ("/", "/startpage.html") else path.lstrip("/")
+        if name in PAGE_FILES:
             try:
-                with open(PAGE, "rb") as f:
-                    self._send(f.read(), "text/html; charset=utf-8")
+                with open(os.path.join(PAGE_DIR, name), "rb") as f:
+                    self._send(f.read(), PAGE_FILES[name])
             except OSError:
-                self._send(b"startpage.html not found", "text/plain", 404)
+                self._send(b"page/" + name.encode() + b" not found", "text/plain", 404)
         elif path == "/stats":
-            self._send(json.dumps(_stats).encode())
+            self._send(json.dumps(stats_info()).encode())
         elif path == "/media":
             self._send(json.dumps(media_info()).encode())
         elif path == "/spectrum":
             self._send(json.dumps(spectrum_info()).encode())
+        elif path == "/settings":
+            self._send(json.dumps({"settings": load_settings()}).encode())
         elif path == "/media/art":
             data = _art["data"]
             if not data:
@@ -415,6 +611,20 @@ class Handler(BaseHTTPRequestHandler):
             self._send(b"{}", code=403)
         elif path.startswith("/media/"):
             self._send(json.dumps({"ok": media_command(path.split("/")[-1])}).encode())
+        elif path == "/settings":
+            n = int(self.headers.get("Content-Length") or 0)
+            if not 0 < n <= SETTINGS_MAX:
+                self._send(b'{"ok": false}', code=413)
+                return
+            try:
+                data = json.loads(self.rfile.read(n).decode("utf-8"))
+                if not isinstance(data, dict) or not isinstance(data.get("links"), str):
+                    raise ValueError("not page settings")
+                save_settings(data)
+                self._send(b'{"ok": true}')
+            except Exception:
+                log_error()
+                self._send(b'{"ok": false}', code=400)
         else:
             self._send(b"{}", code=404)
 
@@ -423,10 +633,6 @@ class Handler(BaseHTTPRequestHandler):
 
 
 # ---------- tray (Windows) ----------
-def load_icon():
-    return PIL_Image.open(io.BytesIO(base64.b64decode(ICON_B64)))
-
-
 def _run_key():
     import winreg
     return winreg.OpenKey(
@@ -447,78 +653,301 @@ def startup_enabled():
         return False
 
 
+def _startup_command():
+    if FROZEN:
+        return f'"{sys.executable}" --background'
+    exe = sys.executable
+    pyw = exe[:-len("python.exe")] + "pythonw.exe" if exe.lower().endswith("python.exe") else exe
+    if os.path.exists(pyw):
+        exe = pyw
+    return f'"{exe}" "{os.path.abspath(__file__)}" --background'
+
+
+def refresh_startup():
+    """Older versions started without --background, which would now pop the page open every
+    time the PC turns on. Add it to an existing "Start with Windows" entry, but only one that
+    launches this same copy (never repoint an entry that belongs to another copy)."""
+    if not (WIN and startup_enabled()):
+        return
+    import winreg
+    me = os.path.abspath(sys.executable if FROZEN else __file__).lower()
+    try:
+        with _run_key() as k:
+            cur = winreg.QueryValueEx(k, "StartpageStats")[0]
+            if me in cur.lower() and "--background" not in cur:
+                winreg.SetValueEx(k, "StartpageStats", 0, winreg.REG_SZ, cur + " --background")
+    except OSError:
+        log_error()
+
+
 def toggle_startup():
     import winreg
     with _run_key() as k:
         if startup_enabled():
             winreg.DeleteValue(k, "StartpageStats")
         else:
-            exe = sys.executable
-            pyw = exe.lower().replace("python.exe", "pythonw.exe")
-            if os.path.exists(pyw):
-                exe = pyw
-            script = os.path.abspath(__file__)
-            winreg.SetValueEx(k, "StartpageStats", 0, winreg.REG_SZ, f'"{exe}" "{script}"')
+            winreg.SetValueEx(k, "StartpageStats", 0, winreg.REG_SZ, _startup_command())
+
+
+def page_url():
+    return (OPEN_URL or f"http://localhost:{PORT}") + "/"
 
 
 def run_tray():
+    """Tray icon and menu with plain Win32 calls (no image or tray libraries to load).
+    Blocks until Quit."""
+    import ctypes
+    from ctypes import wintypes as W
+    u32, sh, k32 = ctypes.windll.user32, ctypes.windll.shell32, ctypes.windll.kernel32
     base = OPEN_URL or f"http://localhost:{PORT}"
+    LRESULT = ctypes.c_ssize_t
+    WNDPROC = ctypes.WINFUNCTYPE(LRESULT, W.HWND, W.UINT, W.WPARAM, W.LPARAM)
 
-    def open_page(icon=None, item=None):
+    class WNDCLASSW(ctypes.Structure):
+        _fields_ = [("style", W.UINT), ("lpfnWndProc", WNDPROC), ("cbClsExtra", ctypes.c_int),
+                    ("cbWndExtra", ctypes.c_int), ("hInstance", W.HINSTANCE), ("hIcon", W.HICON),
+                    ("hCursor", W.HANDLE), ("hbrBackground", W.HBRUSH), ("lpszMenuName", W.LPCWSTR),
+                    ("lpszClassName", W.LPCWSTR)]
+
+    class NOTIFYICONDATAW(ctypes.Structure):
+        _fields_ = [("cbSize", W.DWORD), ("hWnd", W.HWND), ("uID", W.UINT), ("uFlags", W.UINT),
+                    ("uCallbackMessage", W.UINT), ("hIcon", W.HICON), ("szTip", W.WCHAR * 128),
+                    ("dwState", W.DWORD), ("dwStateMask", W.DWORD), ("szInfo", W.WCHAR * 256),
+                    ("uVersion", W.UINT), ("szInfoTitle", W.WCHAR * 64), ("dwInfoFlags", W.DWORD),
+                    ("guidItem", ctypes.c_ubyte * 16), ("hBalloonIcon", W.HICON)]
+
+    u32.DefWindowProcW.argtypes = [W.HWND, W.UINT, W.WPARAM, W.LPARAM]
+    u32.DefWindowProcW.restype = LRESULT
+    u32.CreateWindowExW.argtypes = [W.DWORD, W.LPCWSTR, W.LPCWSTR, W.DWORD, ctypes.c_int, ctypes.c_int,
+                                    ctypes.c_int, ctypes.c_int, W.HWND, W.HMENU, W.HINSTANCE, W.LPVOID]
+    u32.CreateWindowExW.restype = W.HWND
+    u32.CreateIconFromResourceEx.argtypes = [ctypes.c_char_p, W.DWORD, W.BOOL, W.DWORD, ctypes.c_int,
+                                             ctypes.c_int, W.UINT]
+    u32.CreateIconFromResourceEx.restype = W.HICON
+    u32.CreatePopupMenu.restype = W.HMENU
+    u32.AppendMenuW.argtypes = [W.HMENU, W.UINT, ctypes.c_size_t, W.LPCWSTR]
+    u32.SetMenuDefaultItem.argtypes = [W.HMENU, W.UINT, W.UINT]
+    u32.TrackPopupMenu.argtypes = [W.HMENU, W.UINT, ctypes.c_int, ctypes.c_int, ctypes.c_int, W.HWND, W.LPVOID]
+    u32.DestroyMenu.argtypes = [W.HMENU]
+    u32.SetForegroundWindow.argtypes = [W.HWND]
+    u32.PostMessageW.argtypes = [W.HWND, W.UINT, W.WPARAM, W.LPARAM]
+    u32.DestroyWindow.argtypes = [W.HWND]
+    sh.Shell_NotifyIconW.argtypes = [W.DWORD, ctypes.POINTER(NOTIFYICONDATAW)]
+    k32.GetModuleHandleW.restype = W.HMODULE
+
+    WM_DESTROY, WM_NULL, CALLBACK = 0x0002, 0x0000, 0x8001  # CALLBACK = WM_APP + 1
+    WM_LBUTTONUP, WM_RBUTTONUP = 0x0202, 0x0205
+    NIM_ADD, NIM_MODIFY, NIM_DELETE = 0, 1, 2
+    NIF_MESSAGE, NIF_ICON, NIF_TIP = 1, 2, 4
+    MF_SEPARATOR, MF_CHECKED = 0x800, 0x8
+    TASKBAR_CREATED = u32.RegisterWindowMessageW("TaskbarCreated")  # Explorer restarted
+
+    def open_page():
         webbrowser.open(base + "/")
 
-    def open_stats(icon=None, item=None):
-        webbrowser.open(base + "/stats")
+    def toggle():
+        try:
+            toggle_startup()
+        except OSError:
+            log_error()
 
-    def on_startup(icon, item):
-        toggle_startup()
-
-    def quit_app(icon, item):
-        icon.stop()
-
-    def cmd(name):
-        return lambda icon, item: media_command(name)
-
-    items = [
-        pystray.MenuItem("Previous track", cmd("prev")),
-        pystray.MenuItem("Play / pause", cmd("play_pause")),
-        pystray.MenuItem("Next track", cmd("next")),
-        pystray.Menu.SEPARATOR,
-        pystray.MenuItem("Open start page", open_page, default=True),
-        pystray.MenuItem("View raw stats", open_stats),
-        pystray.MenuItem("Start with Windows", on_startup, checked=lambda i: startup_enabled()),
-        pystray.Menu.SEPARATOR,
-        pystray.MenuItem("Quit", quit_app),
+    menu = [  # (label, action); None = separator
+        ("Previous track", lambda: media_command("prev")),
+        ("Play / pause", lambda: media_command("play_pause")),
+        ("Next track", lambda: media_command("next")),
+        None,
+        ("Open start page", open_page),
+        ("View raw stats", lambda: webbrowser.open(base + "/stats")),
+        ("Start with Windows", toggle),
+        None,
+        ("Quit", None),
     ]
-    icon = pystray.Icon("startpage-stats", load_icon(), "Startpage stats", pystray.Menu(*items))
+
+    png = base64.b64decode(ICON_B64)
+    size = u32.GetSystemMetrics(49) or 16  # SM_CXSMICON: the tray's icon size
+    hicon = u32.CreateIconFromResourceEx(png, len(png), True, 0x00030000, size, size, 0)
+    del png
+    nid = NOTIFYICONDATAW()
+    nid.cbSize = ctypes.sizeof(nid)
+    nid.uID = 1
+    nid.uFlags = NIF_MESSAGE | NIF_ICON | NIF_TIP
+    nid.uCallbackMessage = CALLBACK
+    nid.hIcon = hicon
+    nid.szTip = "Tyke helper"
+
+    def show_menu(hwnd):
+        hm = u32.CreatePopupMenu()
+        for i, item in enumerate(menu, 1):
+            if item is None:
+                u32.AppendMenuW(hm, MF_SEPARATOR, 0, None)
+            else:
+                checked = item[0] == "Start with Windows" and startup_enabled()
+                u32.AppendMenuW(hm, MF_CHECKED if checked else 0, i, item[0])
+        u32.SetMenuDefaultItem(hm, 5, False)  # "Open start page", shown in bold
+        pt = W.POINT()
+        u32.GetCursorPos(ctypes.byref(pt))
+        u32.SetForegroundWindow(hwnd)  # so the menu closes when you click elsewhere
+        pick = u32.TrackPopupMenu(hm, 0x0100 | 0x0002 | 0x0080, pt.x, pt.y, 0, hwnd, None)  # RETURNCMD
+        u32.PostMessageW(hwnd, WM_NULL, 0, 0)
+        u32.DestroyMenu(hm)
+        if pick:
+            label, action = menu[pick - 1]
+            if action is None:
+                u32.DestroyWindow(hwnd)
+            else:
+                threading.Thread(target=action, daemon=True).start()
+
+    def wndproc(hwnd, msg, wp, lp):
+        if msg == CALLBACK:
+            if lp == WM_LBUTTONUP:
+                threading.Thread(target=open_page, daemon=True).start()
+            elif lp == WM_RBUTTONUP:
+                show_menu(hwnd)
+            return 0
+        if msg == TASKBAR_CREATED:
+            sh.Shell_NotifyIconW(NIM_ADD, ctypes.byref(nid))
+            return 0
+        if msg == WM_DESTROY:
+            sh.Shell_NotifyIconW(NIM_DELETE, ctypes.byref(nid))
+            u32.PostQuitMessage(0)
+            return 0
+        return u32.DefWindowProcW(hwnd, msg, wp, lp)
+
+    proc = WNDPROC(wndproc)  # kept referenced for as long as the window lives
+    hinst = k32.GetModuleHandleW(None)
+    wc = WNDCLASSW()
+    wc.lpfnWndProc = proc
+    wc.hInstance = hinst
+    wc.lpszClassName = "TykeHelperTray"
+    if not u32.RegisterClassW(ctypes.byref(wc)):
+        raise OSError("couldn't register the tray window")
+    hwnd = u32.CreateWindowExW(0, wc.lpszClassName, "Tyke helper", 0, 0, 0, 0, 0, None, None, hinst, None)
+    nid.hWnd = hwnd
+    if not sh.Shell_NotifyIconW(NIM_ADD, ctypes.byref(nid)):
+        u32.DestroyWindow(hwnd)
+        raise OSError("couldn't add the tray icon")
 
     def update_tooltip():
+        shown = None
         while True:
+            fresh = time.time() - _last_ask["stats"] < 20
             cpu, ram = _stats["cpu"], _stats["ram"]
-            if cpu is not None and ram is not None:
-                icon.title = f"Startpage stats  |  CPU {cpu:.0f}%  RAM {ram:.0f}%"
+            tip = (f"Tyke helper  |  CPU {cpu:.0f}%  RAM {ram:.0f}%"
+                   if fresh and cpu is not None and ram is not None else "Tyke helper")
+            if tip != shown:
+                nid.szTip = tip
+                sh.Shell_NotifyIconW(NIM_MODIFY, ctypes.byref(nid))
+                shown = tip
             time.sleep(3)
 
     threading.Thread(target=update_tooltip, daemon=True).start()
-    icon.run()
+    msg = W.MSG()
+    while u32.GetMessageW(ctypes.byref(msg), None, 0, 0) > 0:
+        u32.TranslateMessage(ctypes.byref(msg))
+        u32.DispatchMessageW(ctypes.byref(msg))
+
+
+def _whats_on_port():
+    """Who has our port: "new" (this version, already running), "old" (a start page from before
+    shared settings), or "other" (some other program)."""
+    import urllib.error
+    import urllib.request
+    base = f"http://127.0.0.1:{PORT}"
+    try:
+        urllib.request.urlopen(base + "/settings", timeout=3).read()
+        return "new"
+    except urllib.error.HTTPError as e:
+        if e.code == 404:
+            try:
+                urllib.request.urlopen(base + "/stats", timeout=3).read()
+                return "old"
+            except Exception:
+                pass
+    except Exception:
+        pass
+    return "other"
+
+
+def _ask(text, title="Tyke's Startpage", yes_no=False):
+    import ctypes
+    flags = 0x4 | 0x20 if yes_no else 0x30  # yes/no + question icon, or ok + warning icon
+    return ctypes.windll.user32.MessageBoxW(None, text, title, flags | 0x10000) == 6  # 6 = Yes
+
+
+def _stop_port_owner():
+    """Stop the process listening on our port (only after the user said yes). True if it stopped."""
+    try:
+        import psutil  # only needed here, so it's not loaded the rest of the time
+        pids = {c.pid for c in psutil.net_connections("tcp")
+                if c.laddr and c.laddr.port == PORT and c.status == psutil.CONN_LISTEN and c.pid}
+        procs = [psutil.Process(pid) for pid in pids if pid != os.getpid()]
+        for pr in procs:
+            pr.terminate()
+        psutil.wait_procs(procs, timeout=5)
+        time.sleep(0.5)
+        return bool(procs)
+    except Exception:
+        log_error()
+        return False
+
+
+def _take_over_startup():
+    """After replacing an old copy: point "Start with Windows" at this copy instead."""
+    if startup_enabled():
+        import winreg
+        try:
+            with _run_key() as k:
+                winreg.SetValueEx(k, "StartpageStats", 0, winreg.REG_SZ, _startup_command())
+        except OSError:
+            log_error()
+
+
+def _listen():
+    try:
+        return ThreadingHTTPServer((HOST, PORT), Handler)
+    except OSError:
+        log_error()
+    print(f"could not listen on {HOST}:{PORT} (already running?)", file=sys.stderr, flush=True)
+    if not WIN or BACKGROUND:
+        sys.exit(1)
+    who = _whats_on_port()
+    if who == "new":  # double-clicked again while running: just show the page
+        webbrowser.open(page_url())
+        sys.exit(0)
+    if who == "old":
+        if not _ask("An older version of Tyke's Startpage is still running.\n\n"
+                    "Close it and use this version instead? Your links are kept. "
+                    "(\"Start with Windows\" will start this version from now on.)", yes_no=True):
+            sys.exit(0)
+        if _stop_port_owner():
+            try:
+                srv = ThreadingHTTPServer((HOST, PORT), Handler)
+                _take_over_startup()
+                return srv
+            except OSError:
+                log_error()
+        _ask(f"Couldn't close the older version. Quit it from its tray icon "
+             f"(click ^ by the clock, right-click it, Quit), then open this again.")
+        sys.exit(1)
+    _ask(f"Port {PORT} is being used by another program, so the start page can't start.\n\n"
+         f"Close that program, or set a different \"port\" in config.json next to this file.")
+    sys.exit(1)
 
 
 def main():
-    try:
-        srv = ThreadingHTTPServer((HOST, PORT), Handler)
-    except OSError:
-        log_error()
-        print(f"could not listen on {HOST}:{PORT} (already running?)", file=sys.stderr, flush=True)
-        sys.exit(1)
+    srv = _listen()
     srv.daemon_threads = True
     server = threading.Thread(target=srv.serve_forever, daemon=True)
     server.start()
     threading.Thread(target=sampler, daemon=True).start()
-    if WIN:
-        threading.Thread(target=_media_thread, daemon=True).start()
+    threading.Thread(target=housekeeper, daemon=True).start()
     print(f"startpage on http://{HOST}:{PORT}", flush=True)
+    if WIN:
+        refresh_startup()
+        if not BACKGROUND:
+            webbrowser.open(page_url())
 
-    if pystray:
+    if WIN:
         try:
             run_tray()  # blocks until Quit
             return

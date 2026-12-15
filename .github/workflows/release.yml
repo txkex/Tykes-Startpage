@@ -1,0 +1,61 @@
+# Builds the one-click downloads and attaches them to a GitHub release.
+#
+# To release: on GitHub open Releases > "Draft a new release", create a tag like v2.0.0, publish.
+# (Or push a tag: git tag v2.0.0 && git push origin v2.0.0.) A few minutes later the release has:
+#   TykeStartpage.exe            the helper (stats, music, visualizer) with everything bundled
+#   tyke-startpage-addon.zip     the add-on, for uploading to addons.mozilla.org / Chrome Web Store
+#   TykeStartpage.xpi            a Mozilla-signed Firefox add-on, installable in one click
+#                                (only if the AMO_JWT_ISSUER / AMO_JWT_SECRET secrets are set, see README)
+name: release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    env:
+      AMO_JWT_ISSUER: ${{ secrets.AMO_JWT_ISSUER }}
+      AMO_JWT_SECRET: ${{ secrets.AMO_JWT_SECRET }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Build TykeStartpage.exe
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r tools/requirements-exe.txt
+          python tools/build_exe.py
+
+      - name: Package the add-on
+        shell: bash
+        run: |
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then python tools/build_addon.py --version "${GITHUB_REF_NAME}"
+          else python tools/build_addon.py; fi
+
+      - name: Sign the Firefox add-on
+        if: env.AMO_JWT_ISSUER != '' && env.AMO_JWT_SECRET != ''
+        shell: bash
+        run: |
+          npx --yes web-ext sign --channel unlisted --source-dir build/addon --artifacts-dir build/signed \
+            --api-key "$AMO_JWT_ISSUER" --api-secret "$AMO_JWT_SECRET"
+          cp build/signed/*.xpi dist/TykeStartpage.xpi
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tyke-startpage
+          path: dist/*
+
+      - name: Attach to the release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/*

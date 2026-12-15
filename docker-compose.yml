@@ -6,11 +6,15 @@ services:
     ports:
       - "8787:8787"        # change the left number to use a different port on the host
       - "80:8787"          # lets you open http://tyke.start with no port (remove if port 80 is already used)
+    environment:
+      SETTINGS_FILE: /app/data/settings.json   # your links etc., kept in ./data so rebuilds don't lose them
+    volumes:
+      - ./data:/app/data
     # Optional: show an NVIDIA GPU in the stats panel (needs the NVIDIA container toolkit
-    # on the host). Uncomment these lines:
-    # environment:
+    # on the host). Add these two lines under "environment:" above:
     #   NVIDIA_VISIBLE_DEVICES: all
     #   NVIDIA_DRIVER_CAPABILITIES: utility
+    # and uncomment these:
     # deploy:
     #   resources:
     #     reservations:

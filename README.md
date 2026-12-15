@@ -1,76 +1,78 @@
 # Tyke's Startpage
 
-A self-hosted browser start page with a dotted, animated look: web search, your links, a live clock, weather, moon phase, a spinning globe, live system stats with a spinning RTX 3060, and Windows now-playing music controls with a visualizer.
+A browser start page with a dotted, animated look: web search, your links, a live clock, weather, moon phase, a spinning globe, live system stats with a spinning RTX 3060, and Windows now-playing music controls with a visualizer.
 
 ![Screenshot of the start page](screenshot.png)
 
+It comes in two parts. Use either one, or both together:
+
+| | What you get | Install |
+| --- | --- | --- |
+| **Browser add-on** | The start page on every new tab: search, links, clock, weather, moon, globe | One click, nothing else needed |
+| **Tyke helper** (`TykeStartpage.exe`) | Adds CPU / RAM / GPU stats, music controls and the audio visualizer | One download, double-click |
+
+A browser can't see your graphics card or your desktop music apps, so those panels need the helper. Everything else works with just the add-on.
+
 ## Features
 
-- **Search bar** for SearXNG or Google. Click the logo to switch engine. Searches open in a new tab.
-- **Links** in groups you edit as plain text. Links open in a new tab, and you can set your own logo per link (right-click, or long-press on touch).
+- **Search bar** for DuckDuckGo, Google, Brave or your own SearXNG. Click the logo to switch engine. Results open in a new tab. Also:
+  - **Bangs**: `!yt cats` searches YouTube. Others: `!w` Wikipedia, `!gh` GitHub, `!r` Reddit, `!m` maps, `!g` Google, `!d` DuckDuckGo, `!b` Brave, `!s` SearXNG. A bang on its own opens that site. Bangs also work at the end: `cats !yt`.
+  - **Addresses**: type `github.com` or `192.168.1.10:8080` and press Enter to go straight there.
+  - **Your links**: start typing a link's name, then press **Tab** to complete it and **Enter** to open it. Matching links light up as you type.
+  - Start with `?` to always search (for example `?github.com`). **Esc** clears the box, and **/** jumps to it from anywhere.
+- **Links** in groups, edited right on the page:
+  - **Add:** hover a group and click **+ add link**, type an address like `github.com` and press Enter. The name fills itself in.
+  - **Edit, change the logo, or delete:** right-click a link (or long-press on touch). Deleting can be undone from the message at the bottom.
+  - **Move:** drag links to reorder them or move them to another group. Drag group names to reorder groups.
+  - **Add by dragging:** drag a link from another tab, the address bar or your bookmarks onto a group.
+  - **Groups:** right-click a group name to rename, move or delete it, or to make a new group (also in **[settings] > links**). Drag a group name to reorder.
+  - Or manage them all in **[settings] > links**: rename, change addresses, drag to reorder, add or delete links and groups, search, or edit everything as text.
 - **Clock, weather, moon phase** with 12/24-hour time and °C/°F. Weather uses [Open-Meteo](https://open-meteo.com), no API key needed.
 - **Globe** you can drag and spin: earth, solar system, Saturn, or a black hole. Double-click it to switch.
-- **Live stats**: CPU, RAM, and (NVIDIA only) GPU load, VRAM, name and temperature, shown with a spinning dotted graphics card whose fans speed up with GPU load.
-- **Music panel** with now playing, album art, play/pause/next/previous and an audio visualizer (Windows only).
+- **Live stats** *(helper)*: CPU, RAM, and (NVIDIA only) GPU load, VRAM, name and temperature, shown with a spinning dotted graphics card whose fans speed up with GPU load.
+- **Music panel** *(helper, Windows)*: now playing, album art, play/pause/next/previous and an audio visualizer.
 - **Accent colors** (including rainbow) that recolor the whole page.
-- Settings are saved in your browser, not on the server.
+- **Settings that follow you**: with the helper running, the add-on, every browser and every address of the page share the same links and colors. Changes in settings apply instantly. There's also export / import for moving them to another PC.
 
 ---
 
-## Install on Windows (recommended)
+## Install
 
-This is the easiest way, and the only way to get the **music controls and visualizer**. No coding knowledge needed. Just follow the steps in order.
+All downloads are on the [latest release page](https://github.com/txkex/Tykes-Startpage/releases/latest).
 
-### Step 1: Install Python
+### 1. The add-on
 
-Python is the free program that runs the start page.
+**Firefox:** download **[TykeStartpage.xpi](https://github.com/txkex/Tykes-Startpage/releases/latest/download/TykeStartpage.xpi)**, then drag the file onto any Firefox window and click **Add**. (Or open `about:addons`, click the gear icon, choose **Install Add-on From File...** and pick it.) When Firefox asks whether to keep the new tab page the add-on set, choose **Keep Changes**.
 
-1. Go to <https://www.python.org/downloads/> and click the big yellow **Download Python** button.
-2. Open the file you downloaded (it's called something like `python-3.x.x-amd64.exe`).
-3. **Important:** on the very first screen of the installer, tick the box at the bottom that says **"Add python.exe to PATH"**. If you miss this, the start page may not launch.
-4. Click **Install Now**, then click **Yes** if Windows asks for permission.
-5. When it says "Setup was successful", click **Close**.
+**Chrome, Edge, Brave, Opera:**
 
-### Step 2: Download the start page
+1. Download **[tyke-startpage-addon.zip](https://github.com/txkex/Tykes-Startpage/releases/latest/download/tyke-startpage-addon.zip)** and extract it to a folder you'll keep (not Downloads).
+2. Open `chrome://extensions` (Edge: `edge://extensions`) and turn on **Developer mode**.
+3. Click **Load unpacked** and pick the extracted folder.
+4. Open a new tab. If the browser asks whether to keep the changed new tab page, keep it.
 
-1. Go to <https://github.com/txkex/Tykes-Startpage>.
-2. Click the green **Code** button near the top right of the file list, then click **Download ZIP**.
-3. Open your **Downloads** folder, right-click the ZIP file (`Tykes-Startpage-main.zip`) and choose **Extract All...**, then click **Extract**.
-4. Move the extracted folder somewhere permanent, like `Documents` or `C:\Startpage`. Don't leave it in Downloads, because if you delete it later the start page stops working.
+> Browsers put the cursor in the address bar on a new tab, not in the page. Press **/** (or click the search box) to search with the start page.
 
-> Don't run it from inside the ZIP. It has to be extracted first or it won't work.
+### 2. The helper (optional, for stats and music)
 
-### Step 3: Start it
+1. Download **[TykeStartpage.exe](https://github.com/txkex/Tykes-Startpage/releases/latest/download/TykeStartpage.exe)** and move it somewhere permanent, like `Documents\Tyke`.
+2. Double-click it. If Windows shows a blue "Windows protected your PC" box, click **More info**, then **Run anyway**. This happens with any program that isn't from a big publisher.
+3. A small icon appears by the clock (click **^** to see hidden icons), and the start page opens at <http://localhost:8787>.
+4. Right-click the icon and tick **Start with Windows** so it's always there. It then starts quietly without opening the page.
 
-1. Open the extracted folder. You should see files like `startpage.pyw`, `server.py` and `startpage.html`.
-2. **Double-click `startpage.pyw`.**
-3. Wait about 1 to 2 minutes the first time. No window will appear. It's quietly downloading the extra pieces it needs (stats, tray icon, music support). This only happens once.
-4. Look at the bottom-right of your screen near the clock. Click the **^** arrow to show hidden icons. A small start page icon will appear when it's ready.
+The add-on finds the helper by itself. Open a new tab and the stats and music panels fill in.
 
-> If Windows shows a blue "Windows protected your PC" box, click **More info**, then **Run anyway**. This happens with any program that isn't from a big publisher.
+You don't need the add-on to use the helper: <http://localhost:8787> is the same start page. You can set it as your browser's home page instead (see [Home page without the add-on](#home-page-without-the-add-on)).
 
-### Step 4: Open the page
+### Your settings everywhere
 
-Open your web browser (Chrome, Edge, Firefox, anything) and go to:
+When the helper is running, it keeps one shared copy of your links, colors and other settings. The add-on, `localhost:8787`, `tyke.start` and any other browser on your PC all use it, so a change in one shows up in the others. The settings window says **synced with the helper** when this is working.
 
-**<http://localhost:8787>**
+Without the helper, each browser (and each address) keeps its own separate settings. To copy them by hand: **[settings] > pc helper & backup > [export to a file]** in one place, **[import from a file]** in the other.
 
-That's it! You should see the start page. You can also right-click the tray icon and click **Open start page**.
+The helper saves them in `settings.json` next to `TykeStartpage.exe`. To keep a copy, use **[settings] > pc helper & backup > [export to a file]**.
 
-### Step 5: Make it your browser's home page (optional)
-
-So it opens every time you start your browser:
-
-- **Chrome:** Settings > *On startup* > *Open a specific page* > *Add a new page* > paste `http://localhost:8787`. Also turn on *Show home button* under *Appearance* and set it to the same address.
-- **Edge:** Settings > *Start, home, and new tabs* > *Open these pages* > *Add a new page* > paste `http://localhost:8787`.
-- **Firefox:** Settings > *Home* > *Homepage and new windows* > *Custom URLs...* > paste `http://localhost:8787`. Or use the [Firefox extension](#firefox-extension-optional) below, which also opens it on every new tab without showing the address.
-
-### Step 6: Make it start with Windows (optional)
-
-The start page only works while it's running. To have it start by itself when you turn on your PC:
-
-1. Click the **^** arrow near your clock and right-click the start page icon.
-2. Click **Start with Windows**. A tick appears next to it when it's on.
+**Coming from the old version?** Your links are still in your browser, saved under the address you used before (for example `http://localhost:8787` or `http://tyke.start:8787`). Quit the old version (right-click its tray icon > **Quit**), start `TykeStartpage.exe`, and open that same address once. The new page finds your links there and shares them with the helper, and from then on the add-on shows them too.
 
 ### The tray icon menu
 
@@ -80,60 +82,75 @@ Right-click the tray icon for:
 - **Open start page**: opens the page in your browser
 - **View raw stats**: shows the raw CPU, RAM and GPU numbers
 - **Start with Windows**: turns auto-start on or off
-- **Quit**: stops the start page
+- **Quit**: stops the helper
 
 ### Updating
 
-1. Right-click the tray icon and click **Quit**.
-2. Download the new ZIP from <https://github.com/txkex/Tykes-Startpage> the same way as Step 2 and extract it.
-3. Copy your `config.json` (if you made one) into the new folder, then double-click `startpage.pyw` again.
+- **Add-on:** Firefox updates the signed add-on when you install the new `.xpi`. For Chrome, extract the new zip over the old folder and click the reload arrow on `chrome://extensions`.
+- **Helper:** right-click the tray icon, click **Quit**, replace `TykeStartpage.exe` with the new one, and double-click it.
 
-> Your links, colors and other settings are saved in your browser, so they stay when you update.
-
-### Troubleshooting (Windows)
+### Troubleshooting
 
 | Problem | Fix |
 | --- | --- |
-| Nothing happens when I double-click `startpage.pyw` | Python probably isn't installed with PATH ticked. Re-run the Python installer, choose **Modify** or **Repair**, and make sure **Add python.exe to PATH** is ticked. |
-| Double-clicking opens Notepad or asks which app to use | Python isn't installed. Do Step 1. |
-| The page says it can't connect | Wait a minute or two on the first launch, then refresh. Check the tray icon is there (click **^** by the clock). |
+| My links are gone / I see the example links | You're on a new address or a new browser and the helper isn't running. See *Coming from the old version?* under [Your settings everywhere](#your-settings-everywhere). |
+| Stats or music panel says "helper not running" | Start `TykeStartpage.exe` and check its tray icon is there (click **^** by the clock). |
 | No music info or visualizer | Start playing something in Spotify, a browser, or another media app. The visualizer listens to whatever your speakers are playing. |
 | No GPU stats | GPU stats only work with NVIDIA graphics cards. CPU and RAM always work. |
-| "Could not listen" / port already in use | The start page is probably already running (check the tray icon). Otherwise change the `port` in `config.json` (see below). |
-| Anything else | Open `stats_server.log` in the start page folder. Errors are written there. |
+| Helper runs on another port or PC | In **[settings] > pc helper & backup > helper on another pc or port**, set **helper address**, for example `http://192.168.1.20:8787`. |
+| Double-clicking the exe again does nothing new | It's already running, so it just opens the page. Check the tray icon. |
+| Anything else | Open `stats_server.log` next to `TykeStartpage.exe`. Errors are written there. |
 
 ---
 
-## Firefox extension (optional)
+## Other ways to run it
 
-`tyke-startpage.xpi` (in the project folder) is a small Firefox extension that makes the start page your **new tab page**. Every new tab shows the start page, the address bar stays blank (no `localhost:8787` or server IP in it), and a toolbar button opens a new tab with the page on demand.
+### From source with Python (Windows)
 
-The extension only shows the page, it doesn't run it. The start page still has to be running (the Windows tray app, or Docker), or new tabs will come up empty.
+Use this instead of the `.exe` if you'd rather run the code directly.
 
-### Install the extension
+1. Install Python from <https://www.python.org/downloads/>. On the installer's first screen, tick **Add python.exe to PATH**.
+2. On GitHub click **Code > Download ZIP**, extract it and move the folder somewhere permanent.
+3. Double-click `startpage.pyw`. The first time, it takes 1 to 2 minutes to download the extra pieces it needs (stats, tray icon, music support) before the tray icon appears and the page opens.
 
-The `.xpi` isn't signed by Mozilla, so normal Firefox won't keep it installed unless you use one of these:
+### Docker (NAS / home server)
 
-- **Firefox Developer Edition, Nightly, ESR or Unbranded:** open `about:config`, search for `xpinstall.signatures.required` and set it to `false`. Then open `about:addons`, click the gear icon, choose **Install Add-on From File...** and pick `tyke-startpage.xpi`. (Regular Firefox and Beta ignore this setting.)
-- **Any Firefox, temporarily:** open `about:debugging#/runtime/this-firefox`, click **Load Temporary Add-on...** and pick `tyke-startpage.xpi`. It's removed when you close Firefox, so you'd have to repeat this each time.
-- **Any Firefox, permanently:** sign the file for free at [addons.mozilla.org](https://addons.mozilla.org/developers/) by submitting it as **On your own** (unlisted), then install the signed file you get back.
+Use this to run the page on an always-on machine. **Docker can show CPU, RAM and (optionally) GPU stats, but not music controls or the visualizer**, because a container can't see your desktop's media session.
 
-### Set the start page address
+```
+git clone https://github.com/txkex/Tykes-Startpage.git
+cd Tykes-Startpage
+docker compose up -d --build
+```
 
-The extension opens `http://tyke.start:8787` by default, which only works if you've set up that name (see *Using a custom address* below). To change it:
+Then open <http://localhost:8787>.
 
-1. Open `about:addons` and click **Tyke Start Page**, then **Preferences**.
-2. Type the address of your start page, for example `http://localhost:8787`, and click **Save**.
+- The compose file also publishes port 80, so you can open the page without a port number. Delete that line in `docker-compose.yml` if port 80 is already in use on your machine.
+- **NVIDIA GPU stats:** install the NVIDIA Container Toolkit on the host and uncomment the GPU lines in `docker-compose.yml`.
+- To use the NAS for stats and your desktop for music, set **music from a different pc** in **[settings] > pc helper & backup** (under *helper on another pc or port*) to your desktop's helper (for example `http://192.168.1.20:8787`), and on the desktop set `host` to `0.0.0.0` and `cors_origin` to the NAS page address (see Server options below).
+- Your shared settings are saved in the `data` folder next to `docker-compose.yml`, so rebuilding keeps them.
+- To stop it: `docker compose down`. To update: `git pull` then `docker compose up -d --build`.
 
-If you want to reach the page from other devices over Tailscale, use the machine's Tailscale address (for example `http://100.x.y.z:8787`) and set `"host": "0.0.0.0"` in `config.json` so the server listens on it. Leave the box empty and save to go back to the default.
+### Home page without the add-on
 
-To remove the extension, open `about:addons` and click **Remove** next to it.
+- **Chrome:** Settings > *On startup* > *Open a specific page* > *Add a new page* > `http://localhost:8787`. Also turn on *Show home button* under *Appearance* and set it to the same address.
+- **Edge:** Settings > *Start, home, and new tabs* > *Open these pages* > *Add a new page* > `http://localhost:8787`.
+- **Firefox:** Settings > *Home* > *Homepage and new windows* > *Custom URLs...* > `http://localhost:8787`.
 
 ---
 
 ## Settings
 
-Click **[settings]** in the top right of the page to change the search engine, weather city, units, colors, time format, globe, and your list of links. In the links box, `# name` starts a group and each following line is `name url`.
+Click **[settings]** in the top right. Every change applies and saves as you make it; there's no save button.
+
+| Section | What's in it |
+|---|---|
+| links | every group and link in a list you can edit in place: rename, change addresses, drag (by the ⠿ handle) to reorder or move between groups, add, delete (with undo), and search. Also *edit all links as text*. |
+| general | search engine (and your SearXNG address), open in a new tab or this tab, 12/24-hour clock, weather city, units, and showing or hiding the city name |
+| appearance | colours (accent, plus clock, moon and album cover, which can follow the accent), link icons, album cover shape, visualizer, globe |
+| pc helper & backup | whether the helper is running and what works (stats, graphics card, music, sync), helper address for another PC or port, export / import a file, reset everything (with undo) |
+
+In the links text, `# name` starts a group and each following line is `name url`; lines that can't be read are pointed out under the box.
 
 For example:
 
@@ -148,14 +165,15 @@ speedtest https://speedtest.net
 
 ### Server options (optional)
 
-Most people never need these. To use them, make a file called `config.json` in the same folder as `server.py` (the easiest way is to copy `config_example.json` and rename the copy to `config.json`). Open it in Notepad to edit. You can also use environment variables.
+Most people never need these. To use them, make a file called `config.json` next to `TykeStartpage.exe` (or `server.py`). The easiest way is to copy `config.example.json` and rename the copy to `config.json`. You can also use environment variables.
 
 | Option | Default | What it does |
 | --- | --- | --- |
 | `host` | `127.0.0.1` (Docker: `0.0.0.0`) | Address to listen on |
 | `port` | `8787` | Port to listen on |
 | `open_url` | `http://localhost:<port>` | Address the tray's "Open start page" opens, e.g. `http://tyke.start` |
-| `cors_origin` | none | A page address allowed to use this server from another host, for when the page runs on a NAS but the music helper runs on your desktop |
+| `settings_file` | `settings.json` next to the helper (Docker: `./data/settings.json`) | Where the shared settings are kept |
+| `cors_origin` | none | A page address allowed to use this helper from another host, for when the page runs on a NAS but the music helper runs on your desktop. (The add-on is always allowed.) |
 
 ### Using a custom address like `http://tyke.start`
 
@@ -172,38 +190,13 @@ On Windows:
 3. Change the file type dropdown (bottom right) from *Text Documents* to **All Files**, then open the file named `hosts`.
 4. Add the line above at the bottom, then save.
 
-Note that `http://tyke.start` (with no port number) only works if the page is served on port 80, which the Docker setup below does. On the Windows version, set `"port": 80` in `config.json` or just use `http://tyke.start:8787`.
+Note that `http://tyke.start` (with no port number) only works if the page is served on port 80, which the Docker setup does. On Windows, set `"port": 80` in `config.json` or use `http://tyke.start:8787`.
 
 Use your server's IP instead of `127.0.0.1` if the page runs on another machine.
 
 ---
 
-## Install with Docker (alternative)
-
-Use this if you want to run the start page on a NAS, home server, or always-on machine. **Docker can show CPU, RAM and (optionally) GPU stats, but not music controls or the visualizer**, because a container can't see your desktop's media session. If you want music, use the Windows install above.
-
-1. Install [Docker Desktop](https://www.docker.com/products/docker-desktop/) (Windows/Mac) or Docker Engine (Linux) and make sure it's running.
-2. Install [Git](https://git-scm.com/downloads), or just download the ZIP from GitHub like in Windows Step 2.
-3. Open a terminal (PowerShell on Windows) in the folder where you want it and run:
-
-```
-git clone https://github.com/txkex/Tykes-Startpage.git
-cd Tykes-Startpage
-docker compose up -d --build
-```
-
-4. Open <http://localhost:8787>.
-
-Notes:
-
-- The compose file also publishes port 80, so you can open the page without a port number. Delete that line in `docker-compose.yml` if port 80 is already in use on your machine.
-- **NVIDIA GPU stats:** install the NVIDIA Container Toolkit on the host and uncomment the GPU lines in `docker-compose.yml`.
-- Keep Docker stats and Windows music together by running the page on your NAS and the Windows helper on your desktop. Set `cors_origin` (see Server options above) to the NAS page address.
-- To stop it: `docker compose down`. To update: `git pull` then `docker compose up -d --build`.
-
----
-
-## Server endpoints
+## Helper endpoints
 
 | Path | What it returns |
 | --- | --- |
@@ -212,11 +205,42 @@ Notes:
 | `/media` | Now playing: title, artist, album art (Windows) |
 | `/media/<prev\|play_pause\|next>` | POST to control playback (Windows) |
 | `/spectrum` | Live audio bands for the visualizer (Windows) |
+| `/settings` | GET / POST the shared page settings |
+
+## Project layout
+
+| Path | What it is |
+| --- | --- |
+| `page/` | The start page. This folder is also the add-on (it holds `manifest.json`), so you can load it unpacked while editing. |
+| `server.py` | The helper. `startpage.pyw` runs it without a console window. |
+| `tools/build_exe.py` | Builds `dist/TykeStartpage.exe` (Windows; first `pip install -r tools/requirements-exe.txt`) |
+| `tools/build_addon.py` | Packages the add-on as `dist/tyke-startpage-addon.zip` |
+| `.github/workflows/release.yml` | Builds all the downloads when you publish a release |
+
+## Publishing a release (maintainer)
+
+1. On GitHub open **Releases > Draft a new release**, create a new tag like `v2.0.0`, and click **Publish**.
+2. After a few minutes, the **release** workflow attaches `TykeStartpage.exe`, `tyke-startpage-addon.zip` and (once signing is set up) `TykeStartpage.xpi` to the release. The download links above always point at the newest release.
+
+**Firefox signing (one-time setup).** Firefox only installs add-ons signed by Mozilla. Signing is free:
+
+1. Sign in at <https://addons.mozilla.org/developers/addon/api/key/> and generate API credentials.
+2. In the GitHub repo open **Settings > Secrets and variables > Actions** and add two secrets: `AMO_JWT_ISSUER` (the "JWT issuer") and `AMO_JWT_SECRET` (the "JWT secret").
+
+From then on each release includes a signed `TykeStartpage.xpi`, which installs in normal Firefox with one click. Each release needs a new version number, because Mozilla won't sign the same version twice.
+
+To list the add-on on the Chrome Web Store or addons.mozilla.org instead, upload `tyke-startpage-addon.zip` from a release.
 
 ## Notes
 
 - Link icons are fetched from DuckDuckGo's icon service, and weather from Open-Meteo, so those two features need internet access.
-- The server only accepts requests from its own page (and `cors_origin` if set), so other websites can't press your media buttons.
+- The helper only accepts requests from its own page, the add-on, and `cors_origin` if set, so other websites can't press your media buttons.
+- The helper is built to stay small, using a few MB of RAM in Task Manager:
+  - The tray icon uses plain Windows calls.
+  - The visualizer's maths is plain Python, with no numpy.
+  - Music info loads only when a page asks for it.
+  - Stats sampling stops when no page is looking, and audio capture stops 15 seconds after the visualizer is hidden.
+  - Unused memory is handed back to Windows once things go quiet.
 
 ## License
 

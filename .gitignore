@@ -7,6 +7,8 @@ stats_server.log
 __pycache__/
 *.pyc
 .venv/
+build/
+dist/
 venv/
 
 # editors / OS
@@ -17,3 +19,7 @@ Thumbs.db
 
 # old copies
 *.zip
+
+# shared page settings kept by the helper (your links etc.)
+settings.json
+data/
