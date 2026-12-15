@@ -29,7 +29,7 @@ A dotted, animated start page for every new tab.
 ## Install
 
 **Add-on**
-- Firefox: signed add-on coming soon. For now, run the helper and set <http://localhost:8787> as your home page.
+- Firefox: open **[TykeStartpage.xpi](https://github.com/txkex/Tykes-Startpage/releases/latest/download/TykeStartpage.xpi)** and click **Add**.
 - Chrome / Edge: extract **[tyke-startpage-addon.zip](https://github.com/txkex/Tykes-Startpage/releases/latest/download/tyke-startpage-addon.zip)**, turn on **Developer mode** in `chrome://extensions`, then **Load unpacked**.
 
 **Helper** *(optional: stats, music, synced settings)*
