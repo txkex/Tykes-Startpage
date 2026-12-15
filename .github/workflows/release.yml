@@ -43,10 +43,11 @@ jobs:
 
       - name: Sign the Firefox add-on
         if: env.AMO_JWT_ISSUER != '' && env.AMO_JWT_SECRET != ''
+        continue-on-error: true
         shell: bash
         run: |
           npx --yes web-ext sign --channel unlisted --source-dir build/addon --artifacts-dir build/signed \
-            --api-key "$AMO_JWT_ISSUER" --api-secret "$AMO_JWT_SECRET"
+            --api-key "$(echo -n "$AMO_JWT_ISSUER" | tr -d '[:space:]')" --api-secret "$(echo -n "$AMO_JWT_SECRET" | tr -d '[:space:]')"
           cp build/signed/*.xpi dist/TykeStartpage.xpi
 
       - uses: actions/upload-artifact@v4
