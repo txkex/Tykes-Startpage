@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Tyke Start Page",
-  "version": "2.0.0",
+  "version": "2.0.1",
   "description": "A dotted, animated start page for every new tab: search, links, clock, weather, moon and a spinning globe. Add the optional Tyke helper for PC stats and music controls.",
   "icons": {
     "48": "icon.png",
