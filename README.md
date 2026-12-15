@@ -1,38 +1,72 @@
+<div align="center">
+
+<img src="page/icon.png" width="88" alt="">
+
 # Tyke's Startpage
 
-A browser start page with a dotted, animated look: web search, your links, a live clock, weather, moon phase, a spinning globe, live system stats with a spinning RTX 3060, and Windows now-playing music controls with a visualizer.
+**A dotted, animated start page for every new tab.**<br>
+Search, your links, an alarm-clock clock, weather, moon phase and a spinning globe, plus live PC stats and music controls.
+
+[![Firefox add-on](https://img.shields.io/badge/Firefox-add--on-8b5cf6)](#1-the-add-on)
+[![Chrome / Edge add-on](https://img.shields.io/badge/Chrome%20%2F%20Edge-add--on-8b5cf6)](#1-the-add-on)
+[![Windows helper](https://img.shields.io/badge/Windows-helper-8b5cf6)](#2-the-helper-optional-for-stats-and-music)
+[![Docker](https://img.shields.io/badge/Docker-NAS%20%2F%20server-8b5cf6)](#docker-nas--home-server)
+[![License: MIT](https://img.shields.io/badge/license-MIT-555)](LICENSE)
+
+**[Install](#install)** &nbsp;·&nbsp; **[Features](#features)** &nbsp;·&nbsp; **[Settings](#settings)** &nbsp;·&nbsp; **[Troubleshooting](#troubleshooting)**
+
+</div>
+
+<br>
 
 ![Screenshot of the start page](screenshot.png)
 
-It comes in two parts. Use either one, or both together:
+## Two parts, use one or both
 
 | | What you get | Install |
 | --- | --- | --- |
 | **Browser add-on** | The start page on every new tab: search, links, clock, weather, moon, globe | One click, nothing else needed |
-| **Tyke helper** (`TykeStartpage.exe`) | Adds CPU / RAM / GPU stats, music controls and the audio visualizer | One download, double-click |
+| **Tyke helper** (`TykeStartpage.exe`) | Adds CPU / RAM / GPU stats, music controls and the audio visualizer, and keeps your settings the same in every browser | One download, double-click |
 
 A browser can't see your graphics card or your desktop music apps, so those panels need the helper. Everything else works with just the add-on.
 
 ## Features
 
-- **Search bar** for DuckDuckGo, Google, Brave or your own SearXNG. Click the logo to switch engine. Results open in a new tab. Also:
-  - **Bangs**: `!yt cats` searches YouTube. Others: `!w` Wikipedia, `!gh` GitHub, `!r` Reddit, `!m` maps, `!g` Google, `!d` DuckDuckGo, `!b` Brave, `!s` SearXNG. A bang on its own opens that site. Bangs also work at the end: `cats !yt`.
-  - **Addresses**: type `github.com` or `192.168.1.10:8080` and press Enter to go straight there.
-  - **Your links**: start typing a link's name, then press **Tab** to complete it and **Enter** to open it. Matching links light up as you type.
-  - Start with `?` to always search (for example `?github.com`). **Esc** clears the box, and **/** jumps to it from anywhere.
-- **Links** in groups, edited right on the page:
-  - **Add:** hover a group and click **+ add link**, type an address like `github.com` and press Enter. The name fills itself in.
-  - **Edit, change the logo, or delete:** right-click a link (or long-press on touch). Deleting can be undone from the message at the bottom.
-  - **Move:** drag links to reorder them or move them to another group. Drag group names to reorder groups.
-  - **Add by dragging:** drag a link from another tab, the address bar or your bookmarks onto a group.
-  - **Groups:** right-click a group name to rename, move or delete it, or to make a new group (also in **[settings] > links**). Drag a group name to reorder.
-  - Or manage them all in **[settings] > links**: rename, change addresses, drag to reorder, add or delete links and groups, search, or edit everything as text.
-- **Clock, weather, moon phase** with 12/24-hour time and °C/°F. Weather uses [Open-Meteo](https://open-meteo.com), no API key needed.
-- **Globe** you can drag and spin: earth, solar system, Saturn, or a black hole. Double-click it to switch.
-- **Live stats** *(helper)*: CPU, RAM, and (NVIDIA only) GPU load, VRAM, name and temperature, shown with a spinning dotted graphics card whose fans speed up with GPU load.
-- **Music panel** *(helper, Windows)*: now playing, album art, play/pause/next/previous and an audio visualizer.
-- **Accent colors** (including rainbow) that recolor the whole page.
-- **Settings that follow you**: with the helper running, the add-on, every browser and every address of the page share the same links and colors. Changes in settings apply instantly. There's also export / import for moving them to another PC.
+- **Search** with DuckDuckGo, Google, Brave or your own SearXNG. Click the logo to switch engine.
+- **Your links in groups**, edited right on the page or in a link manager in settings.
+- **Alarm-clock style clock** with blinking dots, 12 or 24-hour.
+- **Weather** in the same alarm-clock digits, from [Open-Meteo](https://open-meteo.com) (no API key needed).
+- **Moon phase** and a **globe** you can drag and spin: earth, solar system, Saturn or a black hole.
+- **Live PC stats** *(helper)*: CPU, RAM and, for NVIDIA cards, GPU load, VRAM and temperature, on a spinning dotted graphics card whose fans speed up with load.
+- **Music panel** *(helper, Windows)*: now playing, album art (square, CD, vinyl or cassette), play / pause / skip, and an audio visualizer.
+- **Accent colours**, rainbow included, that recolour the whole page.
+- **Settings that follow you**: with the helper running, the add-on, every browser and every address of the page share the same links and colours. Changes apply the moment you make them.
+- **Light on your PC**: the helper uses a few MB of RAM and goes idle when no page is looking.
+
+<details>
+<summary><b>Search tricks</b></summary>
+
+- **Bangs**: `!yt cats` searches YouTube. Others: `!w` Wikipedia, `!gh` GitHub, `!r` Reddit, `!m` maps, `!g` Google, `!d` DuckDuckGo, `!b` Brave, `!s` SearXNG. A bang on its own opens that site. Bangs also work at the end: `cats !yt`.
+- **Addresses**: type `github.com` or `192.168.1.10:8080` and press Enter to go straight there.
+- **Your links**: start typing a link's name, then press **Tab** to complete it and **Enter** to open it. Matching links light up as you type.
+- Start with `?` to always search (for example `?github.com`). **Esc** clears the box, and **/** jumps to it from anywhere.
+
+</details>
+
+<details>
+<summary><b>Editing your links</b></summary>
+
+On the page:
+
+- **Add:** hover a group and click **+ add link**, type an address like `github.com` and press Enter. The name fills itself in.
+- **Edit, change the logo, or delete:** right-click a link (or long-press on touch). Deleting can be undone from the message at the bottom.
+- **Move:** drag links to reorder them or move them to another group. Drag group names to reorder groups.
+- **Add by dragging:** drag a link from another tab, the address bar or your bookmarks onto a group.
+- **Groups:** right-click a group name to rename, move or delete it, or to make a new group.
+
+Or in **[settings] > links**: every group and link in one list you can search, rename, re-address, drag to reorder, add to or delete from, or edit everything as text.
+
+</details>
 
 ---
 
@@ -111,7 +145,7 @@ Use this instead of the `.exe` if you'd rather run the code directly.
 
 1. Install Python from <https://www.python.org/downloads/>. On the installer's first screen, tick **Add python.exe to PATH**.
 2. On GitHub click **Code > Download ZIP**, extract it and move the folder somewhere permanent.
-3. Double-click `startpage.pyw`. The first time, it takes 1 to 2 minutes to download the extra pieces it needs (stats, tray icon, music support) before the tray icon appears and the page opens.
+3. Double-click `startpage.pyw`. The tray icon appears and the page opens. The first time you open the page, it takes a minute to download the music support it needs (and the visualizer support the first time you turn that on).
 
 ### Docker (NAS / home server)
 
@@ -163,7 +197,8 @@ searxng https://your-searxng-address
 speedtest https://speedtest.net
 ```
 
-### Server options (optional)
+<details>
+<summary><b>Server options (optional)</b></summary>
 
 Most people never need these. To use them, make a file called `config.json` next to `TykeStartpage.exe` (or `server.py`). The easiest way is to copy `config.example.json` and rename the copy to `config.json`. You can also use environment variables.
 
@@ -175,7 +210,10 @@ Most people never need these. To use them, make a file called `config.json` next
 | `settings_file` | `settings.json` next to the helper (Docker: `./data/settings.json`) | Where the shared settings are kept |
 | `cors_origin` | none | A page address allowed to use this helper from another host, for when the page runs on a NAS but the music helper runs on your desktop. (The add-on is always allowed.) |
 
-### Using a custom address like `http://tyke.start`
+</details>
+
+<details>
+<summary><b>Using a custom address like http://tyke.start</b></summary>
 
 Add a line to your hosts file pointing the name at the machine running the page, then open `http://tyke.start`:
 
@@ -194,9 +232,14 @@ Note that `http://tyke.start` (with no port number) only works if the page is se
 
 Use your server's IP instead of `127.0.0.1` if the page runs on another machine.
 
+</details>
+
 ---
 
-## Helper endpoints
+## For developers
+
+<details>
+<summary><b>Helper endpoints</b></summary>
 
 | Path | What it returns |
 | --- | --- |
@@ -207,7 +250,10 @@ Use your server's IP instead of `127.0.0.1` if the page runs on another machine.
 | `/spectrum` | Live audio bands for the visualizer (Windows) |
 | `/settings` | GET / POST the shared page settings |
 
-## Project layout
+</details>
+
+<details>
+<summary><b>Project layout</b></summary>
 
 | Path | What it is |
 | --- | --- |
@@ -217,7 +263,10 @@ Use your server's IP instead of `127.0.0.1` if the page runs on another machine.
 | `tools/build_addon.py` | Packages the add-on as `dist/tyke-startpage-addon.zip` |
 | `.github/workflows/release.yml` | Builds all the downloads when you publish a release |
 
-## Publishing a release (maintainer)
+</details>
+
+<details>
+<summary><b>Publishing a release (maintainer)</b></summary>
 
 1. On GitHub open **Releases > Draft a new release**, create a new tag like `v2.0.0`, and click **Publish**.
 2. After a few minutes, the **release** workflow attaches `TykeStartpage.exe`, `tyke-startpage-addon.zip` and (once signing is set up) `TykeStartpage.xpi` to the release. The download links above always point at the newest release.
@@ -230,6 +279,8 @@ Use your server's IP instead of `127.0.0.1` if the page runs on another machine.
 From then on each release includes a signed `TykeStartpage.xpi`, which installs in normal Firefox with one click. Each release needs a new version number, because Mozilla won't sign the same version twice.
 
 To list the add-on on the Chrome Web Store or addons.mozilla.org instead, upload `tyke-startpage-addon.zip` from a release.
+
+</details>
 
 ## Notes
 
